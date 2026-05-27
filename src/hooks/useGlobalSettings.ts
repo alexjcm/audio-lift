@@ -6,7 +6,7 @@ import {
   clampVirtualBassCutoffHz,
   getDefaultGlobalSettings,
   normalizeGlobalSettings,
-} from '../lib/virtualBass'
+} from '../lib/virtual-bass'
 import type { GlobalSettings } from '../types'
 
 const SETTINGS_PERSIST_DELAY_MS = 180

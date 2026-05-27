@@ -6,10 +6,10 @@ import {
 } from '../lib/constants'
 import { useGlobalSettings } from './useGlobalSettings'
 import { useLivePreviewSync } from './useLivePreviewSync'
-import { isLikelyAppleMobileDevice } from '../lib/deviceProfile'
-import { triggerFileDownload } from '../lib/exportDelivery'
+import { isLikelyAppleMobileDevice } from '../lib/device-profile'
+import { triggerFileDownload } from '../lib/export-delivery'
 import { browserMediaEngine } from '../lib/ffmpeg'
-import { LivePreviewEngine } from '../lib/livePreview'
+import { LivePreviewEngine } from '../lib/live-preview'
 
 import {
   assessBrowserPlaybackSupport,
@@ -442,5 +442,4 @@ function revokeObjectUrl(url: string | null) {
 
   URL.revokeObjectURL(url)
 }
-
 

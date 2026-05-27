@@ -11,7 +11,7 @@ import {
   deriveBassEqQ,
   mapDbToLinearGain,
   mapVirtualBassDbToMixGain,
-} from './virtualBass'
+} from './virtual-bass'
 import type { PreviewMode } from '../types'
 
 const GAIN_SMOOTHING_SECONDS = 0.02

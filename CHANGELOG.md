@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [Unreleased] - 2026-05-26
+
+### Changed
+- Clarified repository conventions in `AGENTS.md`, including `kebab-case` naming for utility modules in `src/lib` and mobile-first PWA guidance.
+- Standardized `src/lib` utility filenames to `kebab-case` and updated all related imports.
+
+### Fixed
+- Removed deprecated `navigator.platform` usage in `src/lib/device-profile.ts` and replaced detection logic with non-deprecated signals.
+
+### Refactored
+
 ## [1.0.0] - 2026-05-11
 
 ### Added

@@ -9,7 +9,7 @@ import {
   deriveBassEqCenterHz,
   deriveBassEqQ,
   mapVirtualBassDbToMixGain,
-} from './virtualBass'
+} from './virtual-bass'
 import { parseProbeLogs } from './ffmpeg-parser'
 import type { AudioAnalysis, ProbeResult, ProbeStream } from '../types'
 
@@ -656,5 +656,4 @@ function mergeBrowserVideoStream(
     }
   })
 }
-
 

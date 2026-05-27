@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { LivePreviewEngine } from '../lib/livePreview'
+import type { LivePreviewEngine } from '../lib/live-preview'
 import type { PreviewMode } from '../types'
 
 type SyncParams = {

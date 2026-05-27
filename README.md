@@ -1,6 +1,6 @@
 # Audio Lift 🚀
 
-**Audio Lift** is a high-performance Progressive Web App (PWA) designed to adjust and boost audio gain in video files directly within the browser.
+**Audio Lift** is a high-performance Progressive Web App (PWA) designed to enhance video audio directly in the browser with gain, Bass EQ, and Virtual Bass controls.
 
 Powered by **FFmpeg.wasm** and **WebAssembly**, Audio Lift processes your videos 100% locally, ensuring maximum privacy and speed without ever uploading files to a server.
 
@@ -11,7 +11,7 @@ Powered by **FFmpeg.wasm** and **WebAssembly**, Audio Lift processes your videos
 - **Live Preview:** Compare `Original Signal` and `Processed Output` instantly while moving the gain control in real time.
 - **Video Preservation:** Adjusts audio without re-encoding the video (Stream Copy) whenever technically feasible, maintaining original quality and saving time.
 - **Quality-First Export:** Final export is rendered with FFmpeg.wasm while preserving the original video stream whenever possible.
-- **Export Clipping Alerts:** The app warns when the current gain setting would make the exported file cross `0 dBTP`.
+- **Export Clipping Alerts:** The app warns when the current processing settings could exceed the selected true-peak target (`-1.0` or `-0.1 dBTP`).
 
 ## 🎵 Audio Standards
 
@@ -23,7 +23,7 @@ Audio Lift follows industry-standard metering to ensure broadcast-quality result
 
 1. **Import Media** directly from the preview bar.
 2. **Analyze** the file locally for codec, loudness, true peak, and audio metadata.
-3. **Adjust Gain** with the live fader while listening to `Original Signal` or `Processed Output`.
+3. **Adjust Audio** with Gain, Bass EQ, and Virtual Bass while listening to `Original Signal` or `Processed Output`.
 4. **Export Master** to render the final file locally with FFmpeg.wasm.
 
 ## 🎨 Design Philosophy
@@ -68,21 +68,8 @@ npm run preview
 
 ## ☁️ Cloudflare Pages
 
-This project is ready to deploy to **Cloudflare Pages** as a static Vite application.
-
-### Recommended project settings
-
-- **Framework preset:** `Vite`
-- **Build command:** `npm run build`
-- **Build output directory:** `dist`
-- **Node.js version:** `24.14.0`
-
-### Notes for this app
-
-- The FFmpeg WASM engine is runtime-cached instead of being forced into the initial precache, which keeps first install lighter on mobile networks while still allowing the engine to stay cached after first use.
-- Cloudflare Pages has a hard single-file asset limit of `25 MiB`. Because `@ffmpeg/core` exceeds that limit, this app loads the FFmpeg core from a remote base URL at runtime instead of bundling the `.wasm` file into `dist/`.
-- You can override the remote FFmpeg origin with `VITE_FFMPEG_CORE_BASE_URL` if you want to serve the core from your own CDN or R2 bucket.
+Cloudflare deployment guidance was moved to [CLOUDFLARE_DEPLOY.md](CLOUDFLARE_DEPLOY.md).
 
 ## 📄 License
 
-This project is open-source under the MIT License.
+MIT License.
