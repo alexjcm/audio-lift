@@ -6,6 +6,7 @@ import {
 } from '../lib/constants'
 import { useGlobalSettings } from './useGlobalSettings'
 import { useLivePreviewSync } from './useLivePreviewSync'
+import { useReplacementAudio } from './useReplacementAudio'
 import { isLikelyAppleMobileDevice } from '../lib/device-profile'
 import { markImportStarted, reloadForPendingUpdate } from '../lib/app-update'
 import { deliverFile, shouldShareFile } from '../lib/export-delivery'
@@ -100,7 +101,10 @@ export function useAudioLiftWorkflow() {
     previewMode,
   })
 
-
+  const replacementAudio = useReplacementAudio(
+    livePreview,
+    mediaSummary?.durationSeconds ?? 0,
+  )
 
   useEffect(() => {
     return () => {
@@ -172,6 +176,7 @@ export function useAudioLiftWorkflow() {
     setBassEqDb(DEFAULT_BASS_EQ_DB)
     setVirtualBassDb(DEFAULT_VIRTUAL_BASS_DB)
     setIsPlaying(false)
+    replacementAudio.reset()
     livePreview.detach()
   }
 
@@ -326,7 +331,8 @@ export function useAudioLiftWorkflow() {
   }
 
   const handleExport = async () => {
-    if (!selectedFile || !derivedAnalysis) {
+    // The export does not support the replacement audio yet.
+    if (!selectedFile || !derivedAnalysis || !replacementAudio.isIdle) {
       return
     }
 
@@ -418,6 +424,7 @@ export function useAudioLiftWorkflow() {
 
     if (element.paused || element.ended) {
       try {
+        livePreview.resume()
         await element.play()
       } catch {
         // Playback can still be blocked until the browser accepts the gesture.
@@ -488,6 +495,7 @@ export function useAudioLiftWorkflow() {
     phase,
     playbackSupport,
     previewMode,
+    replacementAudio,
     selectedFile,
     videoRef,
     virtualBassCutoffHz,

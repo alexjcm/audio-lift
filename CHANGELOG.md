@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [1.1.0-beta.1] - 2026-12-29
+
+### Added
+- Preview test of `Replace Audio`: play the open video with an audio file or the audio of another video. Exporting with the new audio is not available yet.
+
 ## [1.0.3] - 2026-12-29
 
 ### Added

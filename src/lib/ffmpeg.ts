@@ -180,6 +180,54 @@ class BrowserMediaEngine {
     })
   }
 
+  // Turns any supported audio, or the audio of another video, into a WAV that
+  // lasts exactly as long as the open video. Shorter audio ends in silence.
+  async prepareReplacementAudio(file: File, durationSeconds: number) {
+    await this.load()
+
+    const probe = await this.probeInput(file)
+
+    if (!probe.streams.some((stream) => stream.codec_type === 'audio')) {
+      throw new Error('The selected file has no audio.')
+    }
+
+    return this.withMountedInput(file, async (inputPath) => {
+      const outputPath = `/work/replacement-${crypto.randomUUID()}.wav`
+
+      try {
+        const exitCode = await this.ffmpeg.exec([
+          '-i',
+          inputPath,
+          '-map',
+          '0:a:0',
+          '-af',
+          // first_pts keeps the silence of tracks that start late. Without it the
+          // audio would play early and the file would end up too short.
+          `aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,apad,atrim=end=${durationSeconds}`,
+          '-c:a',
+          'pcm_s16le',
+          outputPath,
+        ])
+
+        if (exitCode !== 0) {
+          throw new Error('Could not read the audio of the selected file.')
+        }
+
+        const bytes = await this.ffmpeg.readFile(outputPath)
+
+        if (!(bytes instanceof Uint8Array)) {
+          throw new Error('Could not read the audio of the selected file.')
+        }
+
+        return new File([bytes as Uint8Array<ArrayBuffer>], 'replacement.wav', {
+          type: 'audio/wav',
+        })
+      } finally {
+        await this.safeDeleteFile(outputPath)
+      }
+    })
+  }
+
   async exportAdjustedFile(
     file: File,
     options: ExportOptions,

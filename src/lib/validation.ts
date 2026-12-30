@@ -51,6 +51,13 @@ export function validateSelectedFile(file: File): ValidationIssue | null {
   return null
 }
 
+// FFmpeg decides whether the audio can be read, so only the size is checked here.
+export function getReplacementAudioError(file: File) {
+  return file.size > MAX_FILE_SIZE_BYTES
+    ? `The selected file is ${formatBytes(file.size)}, which exceeds the ${formatBytes(MAX_FILE_SIZE_BYTES)} limit.`
+    : null
+}
+
 export function buildMediaSummary(
   probe: ProbeResult,
   file: Pick<File, 'name' | 'size'>,

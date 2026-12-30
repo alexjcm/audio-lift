@@ -13,6 +13,7 @@ import {
   mapDbToLinearGain,
   mapVirtualBassDbToMixGain,
 } from './virtual-bass'
+import { PreviewAudioSync } from './preview-audio-sync'
 import type { PreviewMode } from '../types'
 
 const GAIN_SMOOTHING_SECONDS = 0.02
@@ -21,6 +22,8 @@ const VIRTUAL_BASS_DISCONNECT_DELAY_MS = 160
 export class LivePreviewEngine {
   private context: AudioContext | null = null
   private source: MediaElementAudioSourceNode | null = null
+  // Everything downstream hangs from here, so the source can be swapped.
+  private inputNode: GainNode | null = null
   private peakingNode: BiquadFilterNode | null = null
   private masterGainNode: GainNode | null = null
   private vbInputLowpassNode: BiquadFilterNode | null = null
@@ -45,6 +48,8 @@ export class LivePreviewEngine {
   private vbBranchConnected = false
   private vbDisconnectTimer: number | null = null
   private resumeHandler: (() => void) | null = null
+  private replacementAudio: AudioBuffer | null = null
+  private replacementSync: PreviewAudioSync | null = null
 
   attach(element: HTMLVideoElement) {
     if (this.element === element && this.source && this.masterGainNode) {
@@ -56,6 +61,7 @@ export class LivePreviewEngine {
 
     const context = this.context ?? new AudioContext()
     const source = context.createMediaElementSource(element)
+    const inputNode = new GainNode(context, { gain: 1 })
     const peakingNode = context.createBiquadFilter()
     peakingNode.type = 'peaking'
 
@@ -92,7 +98,8 @@ export class LivePreviewEngine {
       delayTime: VIRTUAL_BASS_DELAY_MS / 1000,
     })
 
-    source.connect(peakingNode)
+    source.connect(inputNode)
+    inputNode.connect(peakingNode)
     peakingNode.connect(masterGainNode)
 
     vbInputLowpassNode.connect(vbSplitterNode)
@@ -117,6 +124,7 @@ export class LivePreviewEngine {
 
     this.context = context
     this.source = source
+    this.inputNode = inputNode
     this.peakingNode = peakingNode
     this.masterGainNode = masterGainNode
     this.vbInputLowpassNode = vbInputLowpassNode
@@ -133,9 +141,11 @@ export class LivePreviewEngine {
     this.element = element
     this.resumeHandler = resumeHandler
     this.applyCurrentState()
+    this.connectReplacementAudio()
   }
 
   detach() {
+    this.disconnectReplacementAudio()
     this.clearVirtualBassDisconnectTimer()
     this.disconnectVirtualBassBranch()
 
@@ -147,6 +157,12 @@ export class LivePreviewEngine {
 
     try {
       this.source?.disconnect()
+    } catch {
+      // no-op
+    }
+
+    try {
+      this.inputNode?.disconnect()
     } catch {
       // no-op
     }
@@ -178,6 +194,7 @@ export class LivePreviewEngine {
       // no-op
     }
     this.source = null
+    this.inputNode = null
     this.peakingNode = null
     this.masterGainNode = null
     this.vbInputLowpassNode = null
@@ -201,6 +218,28 @@ export class LivePreviewEngine {
     this.context = null
 
     void context?.close().catch(() => undefined)
+  }
+
+  async decodeAudio(file: File) {
+    this.context ??= new AudioContext()
+    return this.context.decodeAudioData(await file.arrayBuffer())
+  }
+
+  // Plays this instead of the audio of the video. Null restores the original.
+  setReplacementAudio(replacementAudio: AudioBuffer | null) {
+    this.element?.pause()
+    this.disconnectReplacementAudio()
+    this.replacementAudio = replacementAudio
+    this.connectReplacementAudio()
+  }
+
+  // Must be called directly from a tap, before any await.
+  resume() {
+    void this.context?.resume().catch(() => undefined)
+  }
+
+  getSyncStats() {
+    return this.replacementSync?.getStats() ?? null
   }
 
   setGainDb(gainDb: number) {
@@ -333,26 +372,55 @@ export class LivePreviewEngine {
     }
   }
 
-  private connectVirtualBassBranch() {
-    this.clearVirtualBassDisconnectTimer()
+  private connectReplacementAudio() {
+    const { context, element, source, inputNode, replacementAudio } = this
 
-    if (!this.source || !this.vbInputLowpassNode || this.vbBranchConnected) {
+    if (!context || !element || !source || !inputNode || !replacementAudio) {
       return
     }
 
-    this.source.connect(this.vbInputLowpassNode)
+    source.disconnect()
+    this.replacementSync = new PreviewAudioSync(
+      element,
+      context,
+      replacementAudio,
+      inputNode,
+    )
+  }
+
+  private disconnectReplacementAudio() {
+    if (!this.replacementSync) {
+      return
+    }
+
+    this.replacementSync.destroy()
+    this.replacementSync = null
+
+    if (this.source && this.inputNode) {
+      this.source.connect(this.inputNode)
+    }
+  }
+
+  private connectVirtualBassBranch() {
+    this.clearVirtualBassDisconnectTimer()
+
+    if (!this.inputNode || !this.vbInputLowpassNode || this.vbBranchConnected) {
+      return
+    }
+
+    this.inputNode.connect(this.vbInputLowpassNode)
     this.vbBranchConnected = true
   }
 
   private disconnectVirtualBassBranch() {
     this.clearVirtualBassDisconnectTimer()
 
-    if (!this.source || !this.vbInputLowpassNode || !this.vbBranchConnected) {
+    if (!this.inputNode || !this.vbInputLowpassNode || !this.vbBranchConnected) {
       return
     }
 
     try {
-      this.source.disconnect(this.vbInputLowpassNode)
+      this.inputNode.disconnect(this.vbInputLowpassNode)
     } catch {
       // no-op
     }

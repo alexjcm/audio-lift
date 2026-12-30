@@ -8,6 +8,7 @@ import { MobileToolsSheet } from './components/MobileToolsSheet'
 import { IconPlaceholder } from './components/Icons'
 import { PlaybackSupportPanel } from './components/PlaybackSupportPanel'
 import { PreviewPanel } from './components/PreviewPanel'
+import { ReplacementAudioPanel } from './components/ReplacementAudioPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { useAudioLiftWorkflow } from './hooks/useAudioLiftWorkflow'
 import { cn } from './lib/ui'
@@ -45,7 +46,7 @@ function App() {
               fileName={workflow.selectedFile?.name ?? null}
               importNotice={workflow.importNotice}
               importWorkflowStatusMessage={workflow.importWorkflowStatusMessage}
-              isImportDisabled={isExporting}
+              isImportDisabled={isExporting || workflow.replacementAudio.isPreparing}
               isPlaying={workflow.isPlaying}
               onFileSelection={workflow.handleFileSelection}
               onImportStart={workflow.handleImportStart}
@@ -59,6 +60,12 @@ function App() {
               previewMode={workflow.previewMode}
               videoRef={workflow.videoRef}
             />
+
+            {workflow.canAdjustVolume ? (
+              <div inert={isExporting}>
+                <ReplacementAudioPanel replacementAudio={workflow.replacementAudio} />
+              </div>
+            ) : null}
           </div>
 
           {/* Right Column: Controls & Analytics */}
@@ -106,7 +113,7 @@ function App() {
                   />
                 </div>
 
-                {workflow.canAdjustVolume ? (
+                {workflow.canAdjustVolume && workflow.replacementAudio.isIdle ? (
                   <ActionsPanel
                     engineStatus={workflow.engineStatus}
                     engineStatusMessage={workflow.engineStatusMessage}

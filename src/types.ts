@@ -126,6 +126,13 @@ export interface ImportNotice {
   message: string
 }
 
+export interface PreviewSyncStats {
+  driftMs: number | null
+  maxDriftMs: number
+  outputLatencyMs: number
+  realignments: number
+}
+
 export interface GlobalSettings {
   bassEqLowHz: number
   bassEqHighHz: number
