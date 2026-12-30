@@ -14,6 +14,7 @@ export function getPillClass(tone: string) {
   const base = pillBaseClass
   switch (tone) {
     case 'neutral':
+    case 'silent':
       return cn(base, 'bg-white/5 text-[var(--text-muted)]')
     case 'low':
     case 'medium':

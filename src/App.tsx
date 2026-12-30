@@ -10,14 +10,17 @@ import { PlaybackSupportPanel } from './components/PlaybackSupportPanel'
 import { PreviewPanel } from './components/PreviewPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { useAudioLiftWorkflow } from './hooks/useAudioLiftWorkflow'
+import { cn } from './lib/ui'
 
 function App() {
   const workflow = useAudioLiftWorkflow()
+  // The export uses the settings from when it started, so lock them meanwhile.
+  const isExporting = workflow.phase === 'exporting'
 
   return (
     <main className="mx-auto w-[min(1280px,100%)] min-h-screen bg-ozone-bg selection:bg-ozone-accent selection:text-ozone-bg">
       <div className="mobile-floating-clearance px-4 pt-0 md:p-6 lg:p-8">
-        <div className="mb-0 md:mb-6">
+        <div className="mb-0 md:mb-6" inert={isExporting}>
           <SettingsPanel
             bassEqHighHz={workflow.bassEqHighHz}
             bassEqLowHz={workflow.bassEqLowHz}
@@ -41,8 +44,10 @@ function App() {
               activeVideoSrc={workflow.activeVideoSrc}
               fileName={workflow.selectedFile?.name ?? null}
               importWorkflowStatusMessage={workflow.importWorkflowStatusMessage}
+              isImportDisabled={isExporting}
               isPlaying={workflow.isPlaying}
               onFileSelection={workflow.handleFileSelection}
+              onImportStart={workflow.handleImportStart}
               onEnded={workflow.handleVideoEnded}
               onLoadedMetadata={workflow.handleVideoLoadedMetadata}
               onPause={workflow.handleVideoPause}
@@ -76,26 +81,35 @@ function App() {
                   />
                 </div>
 
-                <GainControlPanel
-                  canAdjustVolume={workflow.canAdjustVolume}
-                  derivedAnalysis={workflow.derivedAnalysis}
-                  feedbackMessages={workflow.feedbackMessages}
-                  gainDb={workflow.gainDb}
-                  onGainChange={workflow.handleGainChange}
-                />
+                <div
+                  className={cn(
+                    'grid gap-3 transition-opacity md:gap-6',
+                    isExporting && 'opacity-50',
+                  )}
+                  inert={isExporting}
+                >
+                  <GainControlPanel
+                    canAdjustVolume={workflow.canAdjustVolume}
+                    derivedAnalysis={workflow.derivedAnalysis}
+                    feedbackMessages={workflow.feedbackMessages}
+                    gainDb={workflow.gainDb}
+                    onGainChange={workflow.handleGainChange}
+                  />
 
-                <BassControlPanel
-                  bassEqDb={workflow.bassEqDb}
-                  canAdjust={workflow.canAdjustVolume}
-                  onBassEqChange={workflow.handleBassEqChange}
-                  onVirtualBassChange={workflow.handleVirtualBassChange}
-                  virtualBassDb={workflow.virtualBassDb}
-                />
+                  <BassControlPanel
+                    bassEqDb={workflow.bassEqDb}
+                    canAdjust={workflow.canAdjustVolume}
+                    onBassEqChange={workflow.handleBassEqChange}
+                    onVirtualBassChange={workflow.handleVirtualBassChange}
+                    virtualBassDb={workflow.virtualBassDb}
+                  />
+                </div>
 
                 {workflow.canAdjustVolume ? (
                   <ActionsPanel
                     engineStatus={workflow.engineStatus}
                     engineStatusMessage={workflow.engineStatusMessage}
+                    isExportReady={workflow.isExportReady}
                     mobileRenderWarning={workflow.mobileRenderWarning}
                     onExport={workflow.handleExport}
                     phase={workflow.phase}
@@ -115,23 +129,25 @@ function App() {
           </div>
         </section>
 
-        <MobileToolsSheet
-          bassEqHighHz={workflow.bassEqHighHz}
-          bassEqLowHz={workflow.bassEqLowHz}
-          baseAnalysis={workflow.baseAnalysis}
-          derivedAnalysis={workflow.derivedAnalysis}
-          mediaSummary={workflow.mediaSummary}
-          onBassEqHighChange={workflow.handleBassEqHighChange}
-          onBassEqLowChange={workflow.handleBassEqLowChange}
-          onReset={workflow.handleResetGlobalSettings}
-          onVirtualBassCutoffChange={workflow.handleVirtualBassCutoffChange}
-          onVirtualBassDriveChange={workflow.handleVirtualBassDriveChange}
-          onTargetTruePeakChange={workflow.handleTargetTruePeakChange}
-          selectedFile={workflow.selectedFile}
-          virtualBassCutoffHz={workflow.virtualBassCutoffHz}
-          virtualBassDrive={workflow.virtualBassDrive}
-          targetTruePeakDbtp={workflow.targetTruePeakDbtp}
-        />
+        <div inert={isExporting}>
+          <MobileToolsSheet
+            bassEqHighHz={workflow.bassEqHighHz}
+            bassEqLowHz={workflow.bassEqLowHz}
+            baseAnalysis={workflow.baseAnalysis}
+            derivedAnalysis={workflow.derivedAnalysis}
+            mediaSummary={workflow.mediaSummary}
+            onBassEqHighChange={workflow.handleBassEqHighChange}
+            onBassEqLowChange={workflow.handleBassEqLowChange}
+            onReset={workflow.handleResetGlobalSettings}
+            onVirtualBassCutoffChange={workflow.handleVirtualBassCutoffChange}
+            onVirtualBassDriveChange={workflow.handleVirtualBassDriveChange}
+            onTargetTruePeakChange={workflow.handleTargetTruePeakChange}
+            selectedFile={workflow.selectedFile}
+            virtualBassCutoffHz={workflow.virtualBassCutoffHz}
+            virtualBassDrive={workflow.virtualBassDrive}
+            targetTruePeakDbtp={workflow.targetTruePeakDbtp}
+          />
+        </div>
       </div>
     </main>
   )

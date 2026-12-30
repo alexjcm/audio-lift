@@ -1,19 +1,28 @@
 import { FFmpeg, FFFSType } from '@ffmpeg/ffmpeg'
 import {
+  VIRTUAL_BASS_DELAY_MS,
   VIRTUAL_BASS_HARMONIC_HP_HZ,
   VIRTUAL_BASS_HARMONIC_LP_HZ,
 } from './constants'
-import { getFileExtension, getPreviewMimeType } from './validation'
+import { downloadEngineFiles } from './engine-download'
+import { getFileExtension } from './validation'
 import {
   mapDbToLinearGain,
   deriveBassEqCenterHz,
   deriveBassEqQ,
   mapVirtualBassDbToMixGain,
+  VIRTUAL_BASS_FILTER_Q,
 } from './virtual-bass'
 import { parseProbeLogs } from './ffmpeg-parser'
 import type { AudioAnalysis, ProbeResult, ProbeStream } from '../types'
 
-const LOAD_TIMEOUT_MS = 20_000
+// Compilation only: the download has its own stall detection, so slow networks
+// are not cut off while data keeps arriving.
+const ENGINE_START_TIMEOUT_MS = 30_000
+// Decoded size of the default core. The CDN compresses it, so Content-Length
+// cannot be compared with the bytes read from the response.
+const ENGINE_WASM_BYTES = 32_232_419
+const MAX_AUDIO_RENDER_PASSES = 4
 const BROWSER_METADATA_TIMEOUT_MS = 5_000
 const DEFAULT_FFMPEG_CORE_BASE_URL =
   'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm'
@@ -45,55 +54,65 @@ type ExportOptions = {
 class BrowserMediaEngine {
   private ffmpeg = new FFmpeg()
   private loadingPromise: Promise<void> | null = null
+  private loadProgressListeners = new Set<ProgressHandler>()
+  private filesNeedingMemoryInput = new WeakSet<File>()
 
   isLoaded() {
     return this.ffmpeg.loaded
   }
 
-  async load() {
+  async load(onProgress?: ProgressHandler) {
     if (this.ffmpeg.loaded) {
       return
+    }
+
+    if (onProgress) {
+      this.loadProgressListeners.add(onProgress)
     }
 
     if (!this.loadingPromise) {
       this.loadingPromise = this.loadCore()
     }
 
-    await this.loadingPromise
+    try {
+      await this.loadingPromise
+    } finally {
+      if (onProgress) {
+        this.loadProgressListeners.delete(onProgress)
+      }
+    }
   }
 
   private async loadCore() {
-    const controller = new AbortController()
-    const timeoutId = window.setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS)
+    const objectUrls: string[] = []
 
     try {
-      const [coreURL, wasmURL] = await Promise.all([
-        createBlobUrl(
-          `${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`,
-          'text/javascript',
-          controller.signal,
-        ),
-        createBlobUrl(
-          `${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`,
-          'application/wasm',
-          controller.signal,
-        ),
-      ])
-
-      await this.ffmpeg.load(
+      const [coreFile, wasmFile] = await downloadEngineFiles([
         {
-          coreURL,
-          wasmURL,
+          url: `${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`,
+          mimeType: 'text/javascript',
         },
-        { signal: controller.signal },
-      )
+        {
+          url: `${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`,
+          mimeType: 'application/wasm',
+          onReceivedBytes: (receivedBytes) => {
+            const progress = Math.min(receivedBytes / ENGINE_WASM_BYTES, 1)
+            this.loadProgressListeners.forEach((listener) => listener(progress))
+          },
+        },
+      ])
+      const coreURL = URL.createObjectURL(coreFile)
+      const wasmURL = URL.createObjectURL(wasmFile)
+      objectUrls.push(coreURL, wasmURL)
+
+      await this.startCore(coreURL, wasmURL)
       await this.ensureDir('/work')
     } catch (error) {
       this.ffmpeg.terminate()
 
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new Error(
-          'The local engine took too long to start. Refresh the page and try again.',
+          'The local engine took too long to start. Check your connection and try again.',
         )
       }
 
@@ -107,8 +126,22 @@ class BrowserMediaEngine {
 
       throw new Error('Could not start the local engine.')
     } finally {
-      window.clearTimeout(timeoutId)
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
       this.loadingPromise = null
+    }
+  }
+
+  private async startCore(coreURL: string, wasmURL: string) {
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(
+      () => controller.abort(),
+      ENGINE_START_TIMEOUT_MS,
+    )
+
+    try {
+      await this.ffmpeg.load({ coreURL, wasmURL }, { signal: controller.signal })
+    } finally {
+      window.clearTimeout(timeoutId)
     }
   }
 
@@ -117,10 +150,26 @@ class BrowserMediaEngine {
 
     const browserMetadata = await readBrowserMetadata(file)
 
-    return this.withMountedInput(file, async (inputPath) => {
-      const probe = await this.probeMountedInput(inputPath)
-      return mergeBrowserMetadata(probe, browserMetadata, file)
-    })
+    const probe = await this.probeInput(file)
+    return mergeBrowserMetadata(probe, browserMetadata, file)
+  }
+
+  // Probing is cheap, so it also decides how the file is read from then on. If
+  // the mounted file is unreadable, later steps use an in-memory copy directly
+  // instead of repeating a whole analysis or export.
+  private async probeInput(file: File) {
+    const task = (inputPath: string) => this.probeMountedInput(inputPath)
+
+    try {
+      return await this.withMountedInput(file, task)
+    } catch (error) {
+      if (this.filesNeedingMemoryInput.has(file)) {
+        throw error
+      }
+
+      this.filesNeedingMemoryInput.add(file)
+      return this.withMountedInput(file, task)
+    }
   }
 
   async analyze(file: File) {
@@ -134,25 +183,10 @@ class BrowserMediaEngine {
   async exportAdjustedFile(
     file: File,
     options: ExportOptions,
-    onProgress?: ProgressHandler,
-  ) {
-    return this.renderAdjustedAsset(file, options, onProgress)
-  }
-
-  private async renderAdjustedAsset(
-    file: File,
-    options: ExportOptions,
-    onProgress?: ProgressHandler,
   ): Promise<GeneratedBlob> {
     await this.load()
 
-    const extension = getFileExtension(file.name) || 'mp4'
-    const fileStem = file.name.replace(/\.[^.]+$/, '')
-    const outputName = `${fileStem}-audio-lift.${extension}`
-    const outputPath = `/work/${outputName}`
-
     return this.withMountedInput(file, async (inputPath) => {
-      await this.safeDeleteFile(outputPath)
       const inputProbe = await this.probeMountedInput(inputPath)
       const videoStream = inputProbe.streams.find(
         (stream) => stream.codec_type === 'video',
@@ -160,31 +194,37 @@ class BrowserMediaEngine {
       const audioStream = inputProbe.streams.find(
         (stream) => stream.codec_type === 'audio',
       )
-      const shouldForceHvc1 =
-        videoStream?.codec_name === 'hevc' ||
-        videoStream?.codec_tag_string === 'hev1' ||
-        videoStream?.codec_tag_string === 'hvc1'
-      const audioBitrateArgs = getAudioBitrateArgs(audioStream)
-      const audioSampleRate = getAudioSampleRate(audioStream)
-
-      const handleProgress = ({ progress }: { progress: number }) => {
-        onProgress?.(progress)
-      }
-
-      this.ffmpeg.on('progress', handleProgress)
+      const isDolbyVision = videoStream?.is_dolby_vision ?? false
+      // FFmpeg only writes the Dolby Vision signalling into MP4 files. The video
+      // itself is copied untouched into either container.
+      const extension = isDolbyVision
+        ? 'mp4'
+        : getFileExtension(file.name) || 'mp4'
+      const fileStem = file.name.replace(/\.[^.]+$/, '')
+      const outputName = `${fileStem}-audio-lift.${extension}`
+      const outputPath = `/work/output-${crypto.randomUUID()}.${extension}`
+      const audioPath = `/work/audio-${crypto.randomUUID()}.m4a`
 
       try {
-        const args = buildExportArgs({
+        await this.renderAudioWithinCeiling(
           inputPath,
-          outputPath,
-          shouldForceHvc1,
-          audioBitrateArgs,
-          audioSampleRate,
-          audioChannels: audioStream?.channels ?? 2,
-          ...options,
-        })
+          audioPath,
+          audioStream,
+          options,
+        )
 
-        const exitCode = await this.ffmpeg.exec(args)
+        const exitCode = await this.ffmpeg.exec(
+          buildMuxArgs({
+            inputPath,
+            audioPath,
+            outputPath,
+            isDolbyVision,
+            shouldForceHvc1:
+              videoStream?.codec_name === 'hevc' ||
+              videoStream?.codec_tag_string === 'hev1' ||
+              videoStream?.codec_tag_string === 'hvc1',
+          }),
+        )
 
         if (exitCode !== 0) {
           throw new Error(
@@ -199,20 +239,90 @@ class BrowserMediaEngine {
           throw new Error('The exported output could not be read correctly.')
         }
 
-        const arrayBuffer = bytes.buffer.slice(
-          bytes.byteOffset,
-          bytes.byteOffset + bytes.byteLength,
-        ) as ArrayBuffer
-
+        // The worker transfers this buffer, so it is never shared memory.
         return {
-          blob: new Blob([arrayBuffer], { type: getPreviewMimeType(file) }),
+          blob: new Blob([bytes as Uint8Array<ArrayBuffer>], {
+            type: extension === 'mov' ? 'video/quicktime' : 'video/mp4',
+          }),
           name: outputName,
-        } satisfies GeneratedBlob
+        }
       } finally {
-        this.ffmpeg.off('progress', handleProgress)
-        onProgress?.(0)
+        await this.safeDeleteFile(audioPath)
+        await this.safeDeleteFile(outputPath)
       }
     })
+  }
+
+  // AAC encoding can raise peaks above the limiter ceiling. Measure the encoded
+  // audio and, if it is over the target, render it again with a lower ceiling.
+  private async renderAudioWithinCeiling(
+    inputPath: string,
+    audioPath: string,
+    audioStream: ProbeStream | undefined,
+    options: ExportOptions,
+  ) {
+    let limiterCeilingDb = options.targetTruePeakDbtp
+
+    for (let pass = 1; pass <= MAX_AUDIO_RENDER_PASSES; pass += 1) {
+      const exitCode = await this.ffmpeg.exec(
+        buildAudioArgs({
+          ...options,
+          inputPath,
+          audioPath,
+          limiterCeilingDb,
+          audioBitrateArgs: getAudioBitrateArgs(audioStream),
+          audioSampleRate: getAudioSampleRate(audioStream),
+          audioChannels: audioStream?.channels ?? 2,
+        }),
+      )
+
+      if (exitCode !== 0) {
+        throw new Error('Could not process the audio with the current settings.')
+      }
+
+      if (pass === MAX_AUDIO_RENDER_PASSES) {
+        return
+      }
+
+      const overshootDb =
+        (await this.measureTruePeak(audioPath)) - options.targetTruePeakDbtp
+
+      // The meter reports one decimal, so anything below half a step is on target.
+      if (!(overshootDb > 0.05)) {
+        return
+      }
+
+      limiterCeilingDb -= overshootDb + 0.1
+    }
+  }
+
+  private async measureTruePeak(inputPath: string) {
+    let truePeakDb = Number.NaN
+    const handleLog = ({ message }: { message: string }) => {
+      const match = message.match(/Peak:\s*(-?inf|-?[0-9.]+)\s*dBFS/)
+
+      if (match) {
+        truePeakDb = parseDecibels(match[1])
+      }
+    }
+
+    this.ffmpeg.on('log', handleLog)
+
+    try {
+      await this.ffmpeg.exec([
+        '-i',
+        inputPath,
+        '-af',
+        'ebur128=peak=true:framelog=verbose',
+        '-f',
+        'null',
+        '-',
+      ])
+    } finally {
+      this.ffmpeg.off('log', handleLog)
+    }
+
+    return truePeakDb
   }
 
   private async withMountedInput<T>(
@@ -220,34 +330,44 @@ class BrowserMediaEngine {
     task: (inputPath: string) => Promise<T>,
   ) {
     const inputName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const mountDir = `/work/input-${crypto.randomUUID()}`
-    const mountedInputPath = `${mountDir}/${inputName}`
+
+    if (!this.filesNeedingMemoryInput.has(file)) {
+      const mountDir = `/work/input-${crypto.randomUUID()}`
+
+      if (await this.tryMountFile(file, inputName, mountDir)) {
+        try {
+          return await task(`${mountDir}/${inputName}`)
+        } finally {
+          await this.safeUnmount(mountDir)
+          await this.safeDeleteDir(mountDir)
+        }
+      }
+
+      this.filesNeedingMemoryInput.add(file)
+    }
+
+    const inputPath = `/work/input-${crypto.randomUUID()}-${inputName}`
+    const bytes = new Uint8Array(await file.arrayBuffer())
 
     try {
+      await this.ffmpeg.writeFile(inputPath, bytes)
+      return await task(inputPath)
+    } finally {
+      await this.safeDeleteFile(inputPath)
+    }
+  }
+
+  private async tryMountFile(file: File, inputName: string, mountDir: string) {
+    try {
       await this.ensureDir(mountDir)
-      await this.ffmpeg.mount(
+      return await this.ffmpeg.mount(
         FFFSType.WORKERFS,
         { blobs: [{ name: inputName, data: file }] },
         mountDir,
       )
-
-      try {
-        return await task(mountedInputPath)
-      } finally {
-        await this.safeUnmount(mountDir)
-        await this.safeDeleteDir(mountDir)
-      }
     } catch {
-      const inputPath = `/work/input-${crypto.randomUUID()}-${inputName}`
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      await this.safeDeleteFile(inputPath)
-      await this.ffmpeg.writeFile(inputPath, bytes)
-
-      try {
-        return await task(inputPath)
-      } finally {
-        await this.safeDeleteFile(inputPath)
-      }
+      await this.safeDeleteDir(mountDir)
+      return false
     }
   }
 
@@ -313,8 +433,8 @@ class BrowserMediaEngine {
     }
 
     return {
-      integratedLufs: Number.parseFloat(payload.input_i),
-      truePeakDbtp: Number.parseFloat(payload.input_tp),
+      integratedLufs: parseDecibels(payload.input_i),
+      truePeakDbtp: parseDecibels(payload.input_tp),
       loudnessRange: Number.parseFloat(payload.input_lra),
       threshold: Number.parseFloat(payload.input_thresh),
     } satisfies AudioAnalysis
@@ -382,6 +502,11 @@ function normalizeBaseUrl(value: string) {
   return value.replace(/\/+$/, '')
 }
 
+// FFmpeg reports digital silence as "-inf".
+function parseDecibels(value: string) {
+  return value === '-inf' ? -Infinity : Number.parseFloat(value)
+}
+
 function getAudioBitrateArgs(stream: ProbeStream | undefined) {
   const parsed = Number.parseInt(stream?.bit_rate ?? '', 10)
 
@@ -402,55 +527,70 @@ function getAudioSampleRate(stream: ProbeStream | undefined) {
   return parsed
 }
 
-function buildExportArgs(
+function buildMuxArgs(options: {
+  inputPath: string
+  audioPath: string
+  outputPath: string
+  isDolbyVision: boolean
+  shouldForceHvc1: boolean
+}) {
+  return [
+    '-i',
+    options.inputPath,
+    '-i',
+    options.audioPath,
+    '-map',
+    '0:v:0',
+    '-map',
+    '1:a:0',
+    '-map_metadata',
+    '0',
+    '-map_chapters',
+    '0',
+    '-c',
+    'copy',
+    ...(options.shouldForceHvc1 ? ['-tag:v', 'hvc1'] : []),
+    ...(options.isDolbyVision ? ['-strict', 'unofficial'] : []),
+    '-movflags',
+    '+faststart',
+    options.outputPath,
+  ]
+}
+
+function buildAudioArgs(
   options: ExportOptions & {
     inputPath: string
-    outputPath: string
-    shouldForceHvc1: boolean
+    audioPath: string
+    limiterCeilingDb: number
     audioBitrateArgs: string[]
     audioSampleRate: number
     audioChannels: number
   },
 ) {
-  const baseArgs = [
-    '-i',
-    options.inputPath,
-    '-map',
-    '0:v:0',
-    '-map_metadata',
-    '0',
-    '-map_chapters',
-    '0',
-    '-c:v',
-    'copy',
-    ...(options.shouldForceHvc1 ? ['-tag:v', 'hvc1'] : []),
-  ]
-
   const centerHz = deriveBassEqCenterHz(options.bassEqLowHz, options.bassEqHighHz)
   const q = deriveBassEqQ(options.bassEqLowHz, options.bassEqHighHz)
-  const truePeakOversampleRate = getTruePeakOversampleRate(options.audioSampleRate)
-  const limitLinear = mapDbToLinearGain(options.targetTruePeakDbtp)
-  const limiterChain = [
-    `equalizer=f=${centerHz.toFixed(2)}:width_type=q:width=${q.toFixed(4)}:g=${options.bassEqDb.toFixed(1)}`,
+  const oversampleRate = getOversampleRate(options.audioSampleRate)
+  const limitLinear = mapDbToLinearGain(options.limiterCeilingDb)
+  const bassEq = `equalizer=f=${centerHz.toFixed(2)}:width_type=q:width=${q.toFixed(4)}:g=${options.bassEqDb.toFixed(1)}`
+  const masterChain = [
     `volume=${options.gainDb.toFixed(1)}dB`,
-    `aresample=${truePeakOversampleRate}`,
+    `aresample=${oversampleRate}`,
     `alimiter=limit=${limitLinear.toFixed(6)}:level=false`,
     `aresample=${options.audioSampleRate}`,
   ]
 
   if (options.virtualBassDb <= 0) {
     return [
-      ...baseArgs,
+      '-i',
+      options.inputPath,
       '-map',
       '0:a:0',
       '-af',
-      limiterChain.join(','),
+      [bassEq, ...masterChain].join(','),
       '-c:a',
       'aac',
       ...options.audioBitrateArgs,
-      '-movflags',
-      '+faststart',
-      options.outputPath,
+      options.audioPath,
     ]
   }
 
@@ -461,15 +601,28 @@ function buildExportArgs(
     options.virtualBassCutoffHz,
     VIRTUAL_BASS_HARMONIC_HP_HZ,
   )
+  const filterQ = `width_type=q:width=${VIRTUAL_BASS_FILTER_Q.toFixed(4)}`
+  // asoftclip's own oversampling lowers the level by about 5 dB and its drive is
+  // limited to 3, so both are handled by separate filters.
+  const softClip = [
+    `aresample=${oversampleRate}`,
+    `volume=${options.virtualBassDrive}:precision=float`,
+    'asoftclip=type=tanh:param=1',
+    `aresample=${options.audioSampleRate}`,
+  ].join(',')
+  // Same routing as the live preview: Bass EQ shapes only the dry signal and
+  // the harmonics join it right before the master gain.
   const filterComplex = [
-    `[0:a:0]asplit=2[dry][vb]`,
-    `[vb]lowpass=f=${options.virtualBassCutoffHz}${monoFold},asoftclip=type=tanh:param=${options.virtualBassDrive}:oversample=4,highpass=f=${harmonicHighpassHz},lowpass=f=${VIRTUAL_BASS_HARMONIC_LP_HZ},volume=${mixGain.toFixed(4)}${harmonicPan}[vbfx]`,
-    '[dry][vbfx]amix=inputs=2:normalize=0[mixed]',
-    `[mixed]${limiterChain.join(',')}[aout]`,
+    '[0:a:0]asplit=2[dry][vb]',
+    `[dry]${bassEq}[dryeq]`,
+    `[vb]lowpass=f=${options.virtualBassCutoffHz}:${filterQ}${monoFold},${softClip},highpass=f=${harmonicHighpassHz}:${filterQ},lowpass=f=${VIRTUAL_BASS_HARMONIC_LP_HZ}:${filterQ},volume=${mixGain.toFixed(4)}${harmonicPan},adelay=delays=${VIRTUAL_BASS_DELAY_MS}:all=1[vbfx]`,
+    '[dryeq][vbfx]amix=inputs=2:duration=first:normalize=0[mixed]',
+    `[mixed]${masterChain.join(',')}[aout]`,
   ].join(';')
 
   return [
-    ...baseArgs,
+    '-i',
+    options.inputPath,
     '-filter_complex',
     filterComplex,
     '-map',
@@ -477,9 +630,7 @@ function buildExportArgs(
     '-c:a',
     'aac',
     ...options.audioBitrateArgs,
-    '-movflags',
-    '+faststart',
-    options.outputPath,
+    options.audioPath,
   ]
 }
 
@@ -491,7 +642,7 @@ function getMonoFoldFilter(channels: number) {
   return ',pan=mono|c0=.5*c0+.5*c1'
 }
 
-function getTruePeakOversampleRate(audioSampleRate: number) {
+function getOversampleRate(audioSampleRate: number) {
   if (audioSampleRate === 44_100) {
     return 176_400
   }
@@ -501,21 +652,6 @@ function getTruePeakOversampleRate(audioSampleRate: number) {
   }
 
   return audioSampleRate * 4
-}
-
-async function createBlobUrl(
-  sourceUrl: string,
-  mimeType: string,
-  signal: AbortSignal,
-) {
-  const response = await fetch(sourceUrl, { signal })
-
-  if (!response.ok) {
-    throw new Error(`Could not download ${sourceUrl} (${response.status}).`)
-  }
-
-  const buffer = await response.arrayBuffer()
-  return URL.createObjectURL(new Blob([buffer], { type: mimeType }))
 }
 
 function readBrowserMetadata(file: File) {

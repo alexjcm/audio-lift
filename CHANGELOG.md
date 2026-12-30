@@ -9,8 +9,23 @@ The format is based on Keep a Changelog.
 ### Changed
 - Clarified repository conventions in `AGENTS.md`, including `kebab-case` naming for utility modules in `src/lib` and mobile-first PWA guidance.
 - Standardized `src/lib` utility filenames to `kebab-case` and updated all related imports.
+- iPhone and iPad exports now open the system share sheet from a `Save Video` button instead of navigating to the file viewer.
+- The FFmpeg engine starts downloading when the file picker opens, shows its progress, and stays cached for one year.
+- The maximum file size is now 300 MB.
+- The screen stays on and the controls are locked while exporting.
+- App updates no longer reload the page once an import has started.
 
 ### Fixed
+- Export no longer fails when `Virtual Bass` is active with a drive above `3`.
+- Export now matches the live preview: `Virtual Bass` is no longer several dB too quiet or affected by `Bass EQ`, and both use the same filter Q and delay.
+- Exported audio no longer exceeds the selected true-peak target after AAC encoding.
+- iPhone HDR videos keep their Dolby Vision signalling. They are exported as `.mp4`, with the original video stream untouched.
+- Silent videos are labeled `Silent Audio` instead of `High Audio`.
+- `Virtual Bass` preview ran at half level with mono sources.
+- Slow connections no longer abort the engine download while data keeps arriving.
+- Failed analyses and exports are no longer repeated with a full in-memory copy of the video.
+- The export error message is cleared when exporting again.
+- Removed the unused source logo from the offline precache.
 - Removed deprecated `navigator.platform` usage in `src/lib/device-profile.ts` and replaced detection logic with non-deprecated signals.
 
 ### Refactored

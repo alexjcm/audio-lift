@@ -55,11 +55,11 @@ export function formatHz(value: number) {
 }
 
 export function formatLufs(value: number) {
-  return `${value.toFixed(1)} LUFS`
+  return Number.isFinite(value) ? `${value.toFixed(1)} LUFS` : '---'
 }
 
 export function formatTruePeak(value: number) {
-  return `${value.toFixed(1)} dBTP`
+  return Number.isFinite(value) ? `${value.toFixed(1)} dBTP` : '---'
 }
 
 export function formatFrameRate(value: number | null) {

@@ -19,3 +19,6 @@ Keep UI logic in components/hooks and move reusable calculations into `src/lib/`
 
 ## Testing Guidelines
 There is no dedicated automated test runner configured yet. Treat `npm run lint` and `npm run build` as the minimum pre-PR checks. For functional changes, manually verify the full browser workflow: import media, analyze audio, adjust gain/bass controls, preview playback, and export. If you add tests later, place them next to the feature or in a small `src/__tests__/` tree and use `*.test.ts` or `*.test.tsx`.
+
+### Sample Videos
+`sample_videos/` contains real videos for manual and automated testing, including iPhone recordings in SDR and Dolby Vision HDR. Treat these files as **read-only**: never modify, re-encode, rename, move, or delete them. Write exports, trimmed clips, and any other test output outside this folder. The folder is ignored by Git and must not be committed.

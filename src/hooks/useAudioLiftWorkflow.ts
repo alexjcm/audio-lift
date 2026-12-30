@@ -7,9 +7,11 @@ import {
 import { useGlobalSettings } from './useGlobalSettings'
 import { useLivePreviewSync } from './useLivePreviewSync'
 import { isLikelyAppleMobileDevice } from '../lib/device-profile'
-import { triggerFileDownload } from '../lib/export-delivery'
+import { markImportStarted, reloadForPendingUpdate } from '../lib/app-update'
+import { deliverFile, shouldShareFile } from '../lib/export-delivery'
 import { browserMediaEngine } from '../lib/ffmpeg'
 import { LivePreviewEngine } from '../lib/live-preview'
+import { runWithScreenAwake } from '../lib/wake-lock'
 
 import {
   assessBrowserPlaybackSupport,
@@ -30,7 +32,11 @@ import type {
   ValidationIssue,
 } from '../types'
 
-
+type ExportedFile = {
+  file: File
+  sourceFile: File
+  settingsKey: string
+}
 
 export function useAudioLiftWorkflow() {
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -63,6 +69,7 @@ export function useAudioLiftWorkflow() {
   const [previewMode, setPreviewMode] = useState<PreviewMode>('adjusted')
   const [blockingIssue, setBlockingIssue] = useState<ValidationIssue | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [exportedFile, setExportedFile] = useState<ExportedFile | null>(null)
   const isAppleMobileDevice = isLikelyAppleMobileDevice()
   const shouldWarnForMobile = isAppleMobileDevice
 
@@ -116,6 +123,28 @@ export function useAudioLiftWorkflow() {
     gainDb !== DEFAULT_GAIN_DB ||
     bassEqDb !== DEFAULT_BASS_EQ_DB ||
     virtualBassDb !== DEFAULT_VIRTUAL_BASS_DB
+  const exportSettings = {
+    gainDb,
+    bassEqDb,
+    bassEqLowHz,
+    bassEqHighHz,
+    virtualBassDb,
+    virtualBassCutoffHz,
+    targetTruePeakDbtp,
+    virtualBassDrive,
+  }
+  const exportSettingsKey = JSON.stringify(exportSettings)
+  const isExportReady =
+    exportedFile !== null &&
+    exportedFile.sourceFile === selectedFile &&
+    exportedFile.settingsKey === exportSettingsKey
+
+  // Drop the rendered video as soon as it no longer matches the controls.
+  useEffect(() => {
+    if (exportedFile && !isExportReady) {
+      setExportedFile(null)
+    }
+  }, [exportedFile, isExportReady])
 
   const replaceSelectedFileUrl = (nextUrl: string | null) => {
     if (selectedFileUrlRef.current && selectedFileUrlRef.current !== nextUrl) {
@@ -167,7 +196,14 @@ export function useAudioLiftWorkflow() {
 
 
 
+  // Opening the picker takes a few seconds: use them to download the engine.
+  const handleImportStart = () => {
+    markImportStarted()
+    void browserMediaEngine.load().catch(() => undefined)
+  }
+
   const handleFileSelection = async (file: File) => {
+    markImportStarted()
     requestIdRef.current += 1
     const requestId = requestIdRef.current
 
@@ -196,7 +232,13 @@ export function useAudioLiftWorkflow() {
         engineWasReady ? 'Reading media details...' : 'Preparing local export engine...',
       )
 
-      await browserMediaEngine.load()
+      await browserMediaEngine.load((progress) => {
+        if (requestId === requestIdRef.current) {
+          setImportWorkflowStatusMessage(
+            `Preparing local export engine... ${Math.round(progress * 100)}%`,
+          )
+        }
+      })
 
       if (requestId !== requestIdRef.current) {
         return
@@ -257,6 +299,10 @@ export function useAudioLiftWorkflow() {
         return
       }
 
+      if (!browserMediaEngine.isLoaded() && reloadForPendingUpdate()) {
+        return
+      }
+
       const message =
         error instanceof Error ? error.message : 'Unexpected error'
 
@@ -280,39 +326,49 @@ export function useAudioLiftWorkflow() {
     }
 
     if (!hasAudioAdjustments) {
-      const originalUrl = URL.createObjectURL(selectedFile)
-      triggerFileDownload(originalUrl, selectedFile.name)
-      window.setTimeout(() => {
-        revokeObjectUrl(originalUrl)
-      }, 5_000)
+      await deliverFile(selectedFile)
       return
     }
 
+    if (exportedFile && isExportReady) {
+      await deliverFile(exportedFile.file)
+      return
+    }
+
+    const requestId = requestIdRef.current
     setPhase('exporting')
+    setBlockingIssue(null)
 
     try {
-      const result = await browserMediaEngine.exportAdjustedFile(
-        selectedFile,
-        {
-          gainDb: derivedAnalysis.gainDb,
-          bassEqDb,
-          bassEqLowHz,
-          bassEqHighHz,
-          virtualBassDb,
-          virtualBassCutoffHz,
-          targetTruePeakDbtp,
-          virtualBassDrive,
-        },
-        () => {},
+      const result = await runWithScreenAwake(() =>
+        browserMediaEngine.exportAdjustedFile(selectedFile, exportSettings),
       )
 
-      const exportUrl = URL.createObjectURL(result.blob)
-      triggerFileDownload(exportUrl, result.name)
-      window.setTimeout(() => {
-        revokeObjectUrl(exportUrl)
-      }, 5_000)
+      if (requestId !== requestIdRef.current) {
+        return
+      }
+
+      const file = new File([result.blob], result.name, {
+        type: result.blob.type,
+      })
+
+      if (shouldShareFile(file)) {
+        // Sharing needs a fresh tap, so keep the file for the "Save Video" button.
+        setExportedFile({
+          file,
+          sourceFile: selectedFile,
+          settingsKey: exportSettingsKey,
+        })
+      } else {
+        await deliverFile(file)
+      }
+
       setPhase('ready')
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return
+      }
+
       const message =
         error instanceof Error ? error.message : 'Error exporting file'
 
@@ -407,6 +463,7 @@ export function useAudioLiftWorkflow() {
     handleExport,
     handleFileSelection,
     handleGainChange,
+    handleImportStart,
     handlePlayPause,
     handlePreviewModeChange,
     handleResetGlobalSettings,
@@ -418,6 +475,7 @@ export function useAudioLiftWorkflow() {
     handleVirtualBassChange,
     handleVirtualBassCutoffChange,
     importWorkflowStatusMessage,
+    isExportReady,
     isPlaying,
     mediaSummary,
     mobileRenderWarning,

@@ -14,6 +14,10 @@ import {
 } from './constants'
 import type { GlobalSettings } from '../types'
 
+// Web Audio reads the Q of lowpass/highpass filters in dB (default: 1 dB) while
+// FFmpeg expects a linear Q, so export needs the converted value to match.
+export const VIRTUAL_BASS_FILTER_Q = 10 ** (1 / 20)
+
 export function mapDbToLinearGain(db: number) {
   return 10 ** (db / 20)
 }

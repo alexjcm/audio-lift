@@ -62,6 +62,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,webmanifest,png,ico}'],
+        // Source artwork for the icons; the app never requests it.
+        globIgnores: ['**/logo-base.png'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -74,7 +76,7 @@ export default defineConfig({
               },
               expiration: {
                 maxEntries: 8,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
               },
             },
           },
@@ -89,7 +91,7 @@ export default defineConfig({
               },
               expiration: {
                 maxEntries: 4,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
               },
             },
           },

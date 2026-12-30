@@ -228,14 +228,6 @@ export function getMobileRenderWarning(
   return null
 }
 
-export function getPreviewMimeType(file: File | null) {
-  if (!file) {
-    return 'video/mp4'
-  }
-
-  return getFileExtension(file.name) === 'mov' ? 'video/quicktime' : 'video/mp4'
-}
-
 export async function assessBrowserPlaybackSupport(
   summary: MediaSummary,
 ): Promise<BrowserPlaybackSupport> {
@@ -501,6 +493,10 @@ function parseRatio(value?: string) {
 }
 
 function classifyAudioState(integratedLufs: number): AudioState {
+  if (integratedLufs === -Infinity) {
+    return 'silent'
+  }
+
   if (integratedLufs < -20) {
     return 'low'
   }
@@ -513,7 +509,7 @@ function classifyAudioState(integratedLufs: number): AudioState {
 }
 
 function getMarginLabel(truePeakDbtp: number): MarginLabel {
-  const headroom = Math.abs(truePeakDbtp)
+  const headroom = -truePeakDbtp
 
   if (headroom >= 6) {
     return 'Wide'
@@ -527,6 +523,10 @@ function getMarginLabel(truePeakDbtp: number): MarginLabel {
 }
 
 function getAudioStateLabel(audioState: AudioState) {
+  if (audioState === 'silent') {
+    return 'Silent Audio'
+  }
+
   if (audioState === 'low') {
     return 'Low Audio'
   }

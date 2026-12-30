@@ -15,8 +15,10 @@ type PreviewPanelProps = {
   activeVideoSrc: string | null
   fileName?: string | null
   importWorkflowStatusMessage: string | null
+  isImportDisabled: boolean
   isPlaying: boolean
   onFileSelection: (file: File) => Promise<void>
+  onImportStart: () => void
   onEnded: () => void
   onLoadedMetadata: () => void
   onPause: () => void
@@ -32,8 +34,10 @@ export function PreviewPanel({
   activeVideoSrc,
   fileName,
   importWorkflowStatusMessage,
+  isImportDisabled,
   isPlaying,
   onFileSelection,
+  onImportStart,
   onEnded,
   onLoadedMetadata,
   onPause,
@@ -144,6 +148,7 @@ export function PreviewPanel({
 
   const handleImportInputClick = (event: MouseEvent<HTMLInputElement>) => {
     event.currentTarget.value = ''
+    onImportStart()
     setImportStatusMessage('Waiting for iPhone to return the selected video...')
   }
 
@@ -209,7 +214,7 @@ export function PreviewPanel({
           type="file"
           accept="video/*,.mp4,.mov"
           aria-label="Import media"
-          disabled={isImporting}
+          disabled={isImporting || isImportDisabled}
           onClick={handleImportInputClick}
           onChange={(event) => {
             void handleFileInput(event)

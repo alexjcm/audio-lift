@@ -9,6 +9,7 @@ import type {
 type ActionsPanelProps = {
   engineStatus: EngineStatus
   engineStatusMessage: string | null
+  isExportReady: boolean
   mobileRenderWarning: MobileRenderWarning | null
   onExport: () => Promise<void>
   phase: ProcessingPhase
@@ -17,6 +18,7 @@ type ActionsPanelProps = {
 export function ActionsPanel({
   engineStatus,
   engineStatusMessage,
+  isExportReady,
   mobileRenderWarning,
   onExport,
   phase,
@@ -80,6 +82,15 @@ export function ActionsPanel({
           </div>
         ) : null}
 
+        {isExportReady ? (
+          <p
+            role="status"
+            className="text-center text-[0.72rem] leading-snug text-ozone-safe"
+          >
+            Your video is ready. Tap Save Video to store it on this device.
+          </p>
+        ) : null}
+
         <button
           type="button"
           className={cn(
@@ -98,7 +109,9 @@ export function ActionsPanel({
           ) : (
             <>
               <IconExport className="h-3.5 w-3.5 shrink-0 text-ozone-accent glow-cyan" />
-              <span className="text-[0.72rem] font-bold tracking-[0.04em] text-ozone-accent">Export Master</span>
+              <span className="text-[0.72rem] font-bold tracking-[0.04em] text-ozone-accent">
+                {isExportReady ? 'Save Video' : 'Export Master'}
+              </span>
             </>
           )}
         </button>

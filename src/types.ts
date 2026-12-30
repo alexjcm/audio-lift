@@ -5,7 +5,7 @@ export type ProcessingPhase =
   | 'exporting'
   | 'error'
 
-export type AudioState = 'low' | 'adequate' | 'high'
+export type AudioState = 'silent' | 'low' | 'adequate' | 'high'
 export type MarginLabel = 'Wide' | 'Medium' | 'Low'
 export type PreviewMode = 'original' | 'adjusted'
 type PlaybackSupportStatus =
@@ -49,6 +49,7 @@ export interface ProbeStream {
   sample_rate?: string
   channels?: number
   bit_rate?: string
+  is_dolby_vision?: boolean
 }
 
 interface ProbeFormat {

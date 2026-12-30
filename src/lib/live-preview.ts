@@ -3,6 +3,7 @@ import {
   BASS_EQ_FREQ_LOW_HZ,
   VIRTUAL_BASS_CUTOFF_HZ,
   DEFAULT_VIRTUAL_BASS_DRIVE,
+  VIRTUAL_BASS_DELAY_MS,
   VIRTUAL_BASS_HARMONIC_HP_HZ,
   VIRTUAL_BASS_HARMONIC_LP_HZ,
 } from './constants'
@@ -31,6 +32,7 @@ export class LivePreviewEngine {
   private vbHighpassNode: BiquadFilterNode | null = null
   private vbLowpassNode: BiquadFilterNode | null = null
   private vbMixGainNode: GainNode | null = null
+  private vbDelayNode: DelayNode | null = null
   private element: HTMLVideoElement | null = null
   private currentMode: PreviewMode = 'original'
   private currentGainDb = 0
@@ -61,6 +63,10 @@ export class LivePreviewEngine {
 
     const vbInputLowpassNode = context.createBiquadFilter()
     vbInputLowpassNode.type = 'lowpass'
+    // Upmix mono sources to both channels; otherwise the splitter's right output
+    // stays silent and the branch runs at half level.
+    vbInputLowpassNode.channelCount = 2
+    vbInputLowpassNode.channelCountMode = 'explicit'
 
     const vbSplitterNode = context.createChannelSplitter(2)
     const vbLeftGainNode = new GainNode(context, { gain: 0.5 })
@@ -71,7 +77,9 @@ export class LivePreviewEngine {
 
     const vbShaperNode = context.createWaveShaper()
     vbShaperNode.curve = createTanhCurve(this.currentVirtualBassDrive)
-    vbShaperNode.oversample = '4x'
+    // Browser oversampling adds a delay that varies between engines. The input is
+    // already low-passed, so skip it and set the delay explicitly instead.
+    vbShaperNode.oversample = 'none'
 
     const vbHighpassNode = context.createBiquadFilter()
     vbHighpassNode.type = 'highpass'
@@ -80,6 +88,9 @@ export class LivePreviewEngine {
     vbLowpassNode.type = 'lowpass'
 
     const vbMixGainNode = new GainNode(context, { gain: 0 })
+    const vbDelayNode = new DelayNode(context, {
+      delayTime: VIRTUAL_BASS_DELAY_MS / 1000,
+    })
 
     source.connect(peakingNode)
     peakingNode.connect(masterGainNode)
@@ -93,7 +104,8 @@ export class LivePreviewEngine {
     vbShaperNode.connect(vbHighpassNode)
     vbHighpassNode.connect(vbLowpassNode)
     vbLowpassNode.connect(vbMixGainNode)
-    vbMixGainNode.connect(masterGainNode)
+    vbMixGainNode.connect(vbDelayNode)
+    vbDelayNode.connect(masterGainNode)
 
     masterGainNode.connect(context.destination)
 
@@ -116,6 +128,7 @@ export class LivePreviewEngine {
     this.vbHighpassNode = vbHighpassNode
     this.vbLowpassNode = vbLowpassNode
     this.vbMixGainNode = vbMixGainNode
+    this.vbDelayNode = vbDelayNode
     this.vbBranchConnected = false
     this.element = element
     this.resumeHandler = resumeHandler
@@ -160,6 +173,7 @@ export class LivePreviewEngine {
       this.vbHighpassNode?.disconnect()
       this.vbLowpassNode?.disconnect()
       this.vbMixGainNode?.disconnect()
+      this.vbDelayNode?.disconnect()
     } catch {
       // no-op
     }
@@ -175,6 +189,7 @@ export class LivePreviewEngine {
     this.vbHighpassNode = null
     this.vbLowpassNode = null
     this.vbMixGainNode = null
+    this.vbDelayNode = null
     this.vbBranchConnected = false
     this.element = null
   }

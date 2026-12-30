@@ -2,7 +2,7 @@ import type { ProbeResult, ProbeStream } from '../types'
 
 export function parseProbeLogs(logLines: string[]): ProbeResult {
   const lines = logLines.map((line) => line.trim()).filter(Boolean)
-  const streams = lines.flatMap(parseStreamLine)
+  const streams = parseStreams(lines)
   const formatName = parseFormatName(lines)
   const durationSeconds = parseDurationSeconds(lines)
 
@@ -14,6 +14,22 @@ export function parseProbeLogs(logLines: string[]): ProbeResult {
     },
     streams,
   }
+}
+
+function parseStreams(lines: string[]) {
+  const streams: ProbeStream[] = []
+
+  for (const line of lines) {
+    streams.push(...parseStreamLine(line))
+
+    // Side data is listed right below the stream it belongs to.
+    const currentStream = streams.at(-1)
+    if (currentStream && line.startsWith('DOVI configuration record')) {
+      currentStream.is_dolby_vision = true
+    }
+  }
+
+  return streams
 }
 
 function parseStreamLine(line: string): ProbeStream[] {

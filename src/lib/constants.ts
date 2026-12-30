@@ -1,4 +1,4 @@
-export const MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024
+export const MAX_FILE_SIZE_BYTES = 300 * 1024 * 1024
 export const MAX_DURATION_SECONDS = 180
 
 export const GAIN_MIN_DB = 0
@@ -26,6 +26,9 @@ export const VIRTUAL_BASS_CUTOFF_MIN_HZ = 20
 export const VIRTUAL_BASS_CUTOFF_MAX_HZ = 250
 export const VIRTUAL_BASS_HARMONIC_HP_HZ = 150
 export const VIRTUAL_BASS_HARMONIC_LP_HZ = 900
+// Offset between the dry signal and the harmonics. It is part of how Virtual Bass
+// sounds, so the live preview and the export must share it.
+export const VIRTUAL_BASS_DELAY_MS = 4
 export const VIRTUAL_BASS_DRIVE_MIN = 1
 export const VIRTUAL_BASS_DRIVE_MAX = 6
 export const DEFAULT_VIRTUAL_BASS_DRIVE = 3
