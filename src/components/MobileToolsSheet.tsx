@@ -110,8 +110,8 @@ export function MobileToolsSheet({
               <h2 className="text-[0.72rem] font-bold uppercase tracking-[0.08em] text-ozone-accent">
                 Information
               </h2>
-              <span className="text-[0.52rem] font-mono uppercase tracking-[0.08em] text-ozone-text-muted/70">
-                Audio Lift
+              <span className="text-[0.72rem] font-mono text-ozone-text">
+                Version {__APP_VERSION__} · {__APP_BUILD__}
               </span>
             </div>
             <InformationContent />

@@ -7,6 +7,7 @@ The format is based on Keep a Changelog.
 ## [Unreleased] - 2026-05-26
 
 ### Changed
+- The version and build identifier are now visible on mobile under `More > Info`.
 - Clarified repository conventions in `AGENTS.md`, including `kebab-case` naming for utility modules in `src/lib` and mobile-first PWA guidance.
 - Standardized `src/lib` utility filenames to `kebab-case` and updated all related imports.
 - iPhone and iPad exports now open the system share sheet from a `Save Video` button instead of navigating to the file viewer.
