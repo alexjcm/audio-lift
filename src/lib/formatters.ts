@@ -62,6 +62,18 @@ export function formatTruePeak(value: number) {
   return Number.isFinite(value) ? `${value.toFixed(1)} dBTP` : '---'
 }
 
+export function formatResolution(
+  width: number | null,
+  height: number | null,
+  isRotated: boolean,
+) {
+  if (!width || !height) {
+    return '---'
+  }
+
+  return isRotated ? `${height} × ${width}` : `${width} × ${height}`
+}
+
 export function formatFrameRate(value: number | null) {
   if (!value || !Number.isFinite(value)) {
     return '---'

@@ -20,7 +20,7 @@ export function HelpPanel() {
           </div>
         </div>
         <span className="text-[0.6rem] font-mono text-ozone-text-muted opacity-40">
-          Version {__APP_VERSION__} · {__APP_BUILD__}
+          Version {__APP_VERSION__}
         </span>
       </button>
 

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -9,26 +8,12 @@ const packageJson = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ) as { version: string }
 
-// Identifies the exact build on a device; "-dirty" marks uncommitted changes.
-function getBuildId() {
-  try {
-    return execFileSync(
-      'git',
-      ['describe', '--always', '--dirty', '--exclude=*'],
-      { encoding: 'utf8' },
-    ).trim()
-  } catch {
-    return 'unknown'
-  }
-}
-
 export default defineConfig({
   optimizeDeps: {
     exclude: ['@ffmpeg/ffmpeg'],
   },
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
-    __APP_BUILD__: JSON.stringify(getBuildId()),
   },
   plugins: [
     tailwindcss(),

@@ -18,7 +18,6 @@ export type EngineStatus =
   | 'preparing'
   | 'ready'
   | 'failed'
-type MobileRenderWarningLevel = 'warning' | 'critical'
 
 type ValidationCode =
   | 'unsupported-format'
@@ -50,6 +49,7 @@ export interface ProbeStream {
   channels?: number
   bit_rate?: string
   is_dolby_vision?: boolean
+  is_rotated?: boolean
 }
 
 interface ProbeFormat {
@@ -75,6 +75,7 @@ export interface MediaSummary {
   audioCodecTag: string | null
   width: number | null
   height: number | null
+  isRotated: boolean
   frameRate: number | null
   bitrate: number | null
   audioSampleRate: number | null
@@ -116,9 +117,13 @@ export interface DerivedAnalysis {
 }
 
 export interface MobileRenderWarning {
-  level: MobileRenderWarningLevel
   title: string
   detail: string
+}
+
+export interface ImportNotice {
+  tone: 'tip' | 'warning'
+  message: string
 }
 
 export interface GlobalSettings {

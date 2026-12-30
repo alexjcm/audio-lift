@@ -19,6 +19,7 @@ import {
   buildMediaSummary,
   getBlockingIssue,
   getFeedbackMessages,
+  getImportNotice,
   getMobileRenderWarning,
   validateSelectedFile,
 } from '../lib/validation'
@@ -71,7 +72,6 @@ export function useAudioLiftWorkflow() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [exportedFile, setExportedFile] = useState<ExportedFile | null>(null)
   const isAppleMobileDevice = isLikelyAppleMobileDevice()
-  const shouldWarnForMobile = isAppleMobileDevice
 
   const {
     globalSettings: {
@@ -116,7 +116,12 @@ export function useAudioLiftWorkflow() {
   const feedbackMessages = getFeedbackMessages(baseAnalysis, derivedAnalysis, targetTruePeakDbtp)
   const mobileRenderWarning = getMobileRenderWarning(
     mediaSummary,
-    shouldWarnForMobile,
+    isAppleMobileDevice,
+  )
+  const importNotice = getImportNotice(
+    selectedFile !== null,
+    mediaSummary,
+    isAppleMobileDevice,
   )
   const activeVideoSrc = selectedFileUrl
   const hasAudioAdjustments =
@@ -474,6 +479,7 @@ export function useAudioLiftWorkflow() {
     handleVideoPlay,
     handleVirtualBassChange,
     handleVirtualBassCutoffChange,
+    importNotice,
     importWorkflowStatusMessage,
     isExportReady,
     isPlaying,

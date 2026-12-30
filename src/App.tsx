@@ -43,6 +43,7 @@ function App() {
             <PreviewPanel
               activeVideoSrc={workflow.activeVideoSrc}
               fileName={workflow.selectedFile?.name ?? null}
+              importNotice={workflow.importNotice}
               importWorkflowStatusMessage={workflow.importWorkflowStatusMessage}
               isImportDisabled={isExporting}
               isPlaying={workflow.isPlaying}

@@ -6,6 +6,7 @@ import {
   formatDuration,
   formatFrameRate,
   formatLufs,
+  formatResolution,
   formatSampleRate,
   formatTruePeak,
 } from '../lib/formatters'
@@ -145,6 +146,12 @@ export function MediaAnalysisContent({
     { label: 'Duration', value: mediaSummary ? formatDuration(mediaSummary.durationSeconds) : '...' },
     { label: 'Format', value: mediaSummary?.container.toUpperCase() ?? getFileExtension(selectedFile.name).toUpperCase() },
     { label: 'Video Codec', value: mediaSummary?.videoCodec?.toUpperCase() ?? '---' },
+    {
+      label: 'Resolution',
+      value: mediaSummary
+        ? formatResolution(mediaSummary.width, mediaSummary.height, mediaSummary.isRotated)
+        : '---',
+    },
     { label: 'FPS', value: formatFrameRate(mediaSummary?.frameRate ?? null) },
     { label: 'Audio Codec', value: mediaSummary?.audioCodec?.toUpperCase() ?? '---' },
     { label: 'Sample Rate', value: formatSampleRate(mediaSummary?.audioSampleRate ?? null) },

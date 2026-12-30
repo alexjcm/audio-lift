@@ -51,32 +51,11 @@ export function ActionsPanel({
         ) : null}
 
         {mobileRenderWarning ? (
-          <div
-            className={cn(
-              'rounded-sm border px-3 py-2',
-              mobileRenderWarning.level === 'critical'
-                ? 'border-ozone-warning/24 bg-ozone-warning/10'
-                : 'border-ozone-accent/16 bg-ozone-accent/6',
-            )}
-          >
-            <div
-              className={cn(
-                'text-[0.62rem] font-mono uppercase tracking-[0.08em]',
-                mobileRenderWarning.level === 'critical'
-                  ? 'text-ozone-warning'
-                  : 'text-ozone-accent',
-              )}
-            >
+          <div className="rounded-sm border border-ozone-accent/16 bg-ozone-accent/6 px-3 py-2">
+            <div className="text-[0.62rem] font-mono uppercase tracking-[0.08em] text-ozone-accent">
               {mobileRenderWarning.title}
             </div>
-            <p
-              className={cn(
-                'mt-1 text-[0.72rem] leading-snug',
-                mobileRenderWarning.level === 'critical'
-                  ? 'text-ozone-warning'
-                  : 'text-ozone-text',
-              )}
-            >
+            <p className="mt-1 text-[0.72rem] leading-snug text-ozone-text">
               {mobileRenderWarning.detail}
             </p>
           </div>

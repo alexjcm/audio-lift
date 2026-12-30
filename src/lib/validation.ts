@@ -13,6 +13,7 @@ import type {
   AudioState,
   BrowserPlaybackSupport,
   DerivedAnalysis,
+  ImportNotice,
   MarginLabel,
   MediaSummary,
   MobileRenderWarning,
@@ -21,7 +22,6 @@ import type {
 } from '../types'
 
 const MOBILE_RENDER_WARNING_SECONDS = 100
-const MOBILE_RENDER_CRITICAL_SECONDS = 150
 
 
 export function getFileExtension(fileName: string) {
@@ -80,6 +80,7 @@ export function buildMediaSummary(
     audioCodecTag: audioStream?.codec_tag_string ?? null,
     width: videoStream?.width ?? null,
     height: videoStream?.height ?? null,
+    isRotated: videoStream?.is_rotated ?? false,
     frameRate,
     bitrate,
     audioSampleRate: Number.isFinite(audioSampleRate) ? audioSampleRate : null,
@@ -207,21 +208,41 @@ export function getMobileRenderWarning(
     return null
   }
 
-  if (summary.durationSeconds >= MOBILE_RENDER_CRITICAL_SECONDS) {
+  if (summary.durationSeconds >= MOBILE_RENDER_WARNING_SECONDS) {
     return {
-      level: 'critical',
-      title: 'Long iPhone Render',
+      title: 'Long Video',
       detail:
-        'This video is long for a mobile export session. iPhone rendering may use significant memory and take longer than usual.',
+        'Exporting may take a little longer. Keep the app open until it finishes.',
     }
   }
 
-  if (summary.durationSeconds >= MOBILE_RENDER_WARNING_SECONDS) {
+  return null
+}
+
+// Unless the user picks "Current", the iOS photo picker converts HEVC videos to
+// a smaller H.264 MOV before the app receives them.
+export function getImportNotice(
+  hasSelectedFile: boolean,
+  summary: MediaSummary | null,
+  isAppleMobileDevice: boolean,
+): ImportNotice | null {
+  if (!isAppleMobileDevice) {
+    return null
+  }
+
+  if (!hasSelectedFile) {
     return {
-      level: 'warning',
-      title: 'Mobile Render Warning',
-      detail:
-        'This video is long enough to make iPhone rendering heavier. Export remains available, but processing may take longer.',
+      tone: 'tip',
+      message:
+        'To keep the original quality, tap Options > Current in the photo picker.',
+    }
+  }
+
+  if (summary?.container === 'mov' && summary.videoCodec === 'H.264') {
+    return {
+      tone: 'warning',
+      message:
+        'This may be a lower-quality copy converted by iOS. To load the original, import it again and tap Options > Current in the photo picker.',
     }
   }
 

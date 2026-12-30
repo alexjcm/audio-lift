@@ -4,10 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog.
 
-## [Unreleased] - 2026-05-26
+## [1.0.3] - 2026-12-29
+
+### Added
+- iPhone and iPad show how to import the original video from the photo picker (`Options > Current`), and warn when the imported video may be a converted copy.
+- `Media Analysis` now shows the video resolution.
 
 ### Changed
-- The version and build identifier are now visible on mobile under `More > Info`.
+- The notice for long videos on mobile is shorter and no longer looks like an error.
+
+### Fixed
+- Closing the file picker with a video already open no longer shows an import error.
+
+## [1.0.2] - 2026-12-29
+
+### Changed
+- The version is now visible on mobile under `More > Info`.
 - Clarified repository conventions in `AGENTS.md`, including `kebab-case` naming for utility modules in `src/lib` and mobile-first PWA guidance.
 - Standardized `src/lib` utility filenames to `kebab-case` and updated all related imports.
 - iPhone and iPad exports now open the system share sheet from a `Save Video` button instead of navigating to the file viewer.

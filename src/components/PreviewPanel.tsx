@@ -8,12 +8,13 @@ import {
 } from 'react'
 import { formatDuration, formatFileNameMiddle } from '../lib/formatters'
 import { cn, panelClass } from '../lib/ui'
-import type { PreviewMode } from '../types'
+import type { ImportNotice, PreviewMode } from '../types'
 import { IconNoSignal, IconPause, IconPlay } from './Icons'
 
 type PreviewPanelProps = {
   activeVideoSrc: string | null
   fileName?: string | null
+  importNotice: ImportNotice | null
   importWorkflowStatusMessage: string | null
   isImportDisabled: boolean
   isPlaying: boolean
@@ -33,6 +34,7 @@ type PreviewPanelProps = {
 export function PreviewPanel({
   activeVideoSrc,
   fileName,
+  importNotice,
   importWorkflowStatusMessage,
   isImportDisabled,
   isPlaying,
@@ -106,9 +108,11 @@ export function PreviewPanel({
     }
 
     const handleCancel = () => {
-      setIsImporting(false)
+      // Closing the picker keeps the video that is already open.
       setImportStatusMessage(
-        'No video was returned by iPhone. Try Import Media again if the picker closed without loading anything.',
+        activeVideoSrc
+          ? null
+          : 'No video was loaded. Tap Import Media to try again.',
       )
       setImportInputKey((value) => value + 1)
     }
@@ -118,7 +122,7 @@ export function PreviewPanel({
     return () => {
       input.removeEventListener('cancel', handleCancel)
     }
-  }, [importInputKey])
+  }, [activeVideoSrc, importInputKey])
 
   const handleFileInput = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
@@ -341,6 +345,20 @@ export function PreviewPanel({
             </div>
           </div>
         )}
+
+        {importNotice ? (
+          <p
+            role={importNotice.tone === 'warning' ? 'status' : undefined}
+            className={cn(
+              'mt-1 rounded-sm border px-3 py-2 text-[0.72rem] leading-snug',
+              importNotice.tone === 'warning'
+                ? 'border-ozone-warning/24 bg-ozone-warning/10 text-ozone-warning'
+                : 'border-ozone-accent/16 bg-ozone-accent/6 text-ozone-text',
+            )}
+          >
+            {importNotice.message}
+          </p>
+        ) : null}
 
         {/* Bypass Toggle */}
         <div className="mt-1 max-[720px]:mt-0.5">

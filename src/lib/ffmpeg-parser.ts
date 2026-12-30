@@ -27,6 +27,11 @@ function parseStreams(lines: string[]) {
     if (currentStream && line.startsWith('DOVI configuration record')) {
       currentStream.is_dolby_vision = true
     }
+
+    // Portrait videos are stored sideways with a quarter-turn rotation.
+    if (currentStream && /^displaymatrix: rotation of -?(90|270)\b/.test(line)) {
+      currentStream.is_rotated = true
+    }
   }
 
   return streams

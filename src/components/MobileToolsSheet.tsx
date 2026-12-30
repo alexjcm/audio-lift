@@ -111,7 +111,7 @@ export function MobileToolsSheet({
                 Information
               </h2>
               <span className="text-[0.72rem] font-mono text-ozone-text">
-                Version {__APP_VERSION__} · {__APP_BUILD__}
+                Version {__APP_VERSION__}
               </span>
             </div>
             <InformationContent />
